@@ -215,6 +215,33 @@ class CalUtilTest {
   }
 
   @Test
+  void testCollectBirthdayEvents_SkipsUnparseableResource() throws Exception {
+    Sardine sardine = mock(Sardine.class);
+    String calUrl = "https://example.com/calendars/user/birthday/";
+
+    DavResource validResource = mock(DavResource.class);
+    when(validResource.isDirectory()).thenReturn(false);
+    when(validResource.getContentType()).thenReturn("text/calendar");
+    when(validResource.getHref()).thenReturn(new URL(calUrl + "birthday.ics").toURI());
+
+    DavResource invalidResource = mock(DavResource.class);
+    when(invalidResource.isDirectory()).thenReturn(false);
+    when(invalidResource.getContentType()).thenReturn("text/calendar");
+    when(invalidResource.getHref()).thenReturn(new URL(calUrl + "invalid.ics").toURI());
+
+    when(sardine.list(calUrl)).thenReturn(List.of(validResource, invalidResource));
+    when(sardine.get("https://example.com/calendars/user/birthday/birthday.ics"))
+        .thenReturn(new ByteArrayInputStream(calendarEvent("birthday", "BIRTHDAY").getBytes()));
+    when(sardine.get("https://example.com/calendars/user/birthday/invalid.ics"))
+        .thenReturn(new ByteArrayInputStream("INVALID CONTENT".getBytes()));
+
+    Map<VEvent, URL> events = CalUtil.collectBirthdayEvents(sardine, calUrl, "BIRTHDAY");
+
+    assertEquals(1, events.size());
+    assertEquals("birthday", CalUtil.extractContactsUuidFromEvent(events.keySet().iterator().next()));
+  }
+
+  @Test
   void testHasCategory_RequiresExactIndividualValue() {
     VEvent multipleCategories = parseEvent(calendarEvent("multiple", "Work,Birthday"));
     VEvent partialCategory = parseEvent(calendarEvent("partial", "Birthdays"));
@@ -245,6 +272,67 @@ class CalUtilTest {
 
     assertNotNull(event);
     assertEquals("test-uid", CalUtil.extractContactsUuidFromEvent(event));
+  }
+
+  @Test
+  void testConvert_IgnoresTimezoneComponent() throws Exception {
+    Sardine sardine = mock(Sardine.class);
+    URL eventUrl = new URL("https://example.com/event.ics");
+    String icsContent = """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//Test//Test//EN
+        BEGIN:VTIMEZONE
+        TZID:America/New_York
+        BEGIN:STANDARD
+        DTSTART:19701101T020000
+        TZOFFSETFROM:-0400
+        TZOFFSETTO:-0500
+        END:STANDARD
+        END:VTIMEZONE
+        BEGIN:VEVENT
+        UID:test-uid
+        DTSTART;TZID=America/New_York:20240415T090000
+        SUMMARY:Birthday
+        END:VEVENT
+        END:VCALENDAR
+        """;
+    when(sardine.get(eventUrl.toString())).thenReturn(new ByteArrayInputStream(icsContent.getBytes()));
+
+    VEvent event = CalUtil.convert(sardine, eventUrl);
+
+    assertNotNull(event);
+    assertEquals("test-uid", CalUtil.extractContactsUuidFromEvent(event));
+  }
+
+  @Test
+  void testConvert_ReturnsMasterEventWhenRecurrenceHasException() throws Exception {
+    Sardine sardine = mock(Sardine.class);
+    URL eventUrl = new URL("https://example.com/event.ics");
+    String icsContent = """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//Test//Test//EN
+        BEGIN:VEVENT
+        UID:series-uid
+        DTSTART:20240415T090000Z
+        RRULE:FREQ=WEEKLY
+        SUMMARY:Weekly meeting
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:series-uid
+        RECURRENCE-ID:20240422T090000Z
+        DTSTART:20240422T100000Z
+        SUMMARY:Rescheduled meeting
+        END:VEVENT
+        END:VCALENDAR
+        """;
+    when(sardine.get(eventUrl.toString())).thenReturn(new ByteArrayInputStream(icsContent.getBytes()));
+
+    VEvent event = CalUtil.convert(sardine, eventUrl);
+
+    assertNotNull(event);
+    assertEquals("Weekly meeting", event.getSummary().getValue());
   }
 
   @Test

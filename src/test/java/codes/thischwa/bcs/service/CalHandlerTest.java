@@ -206,10 +206,25 @@ class CalHandlerTest {
         BEGIN:VCALENDAR
         VERSION:2.0
         PRODID://Test//Other//EN
+        BEGIN:VTIMEZONE
+        TZID:America/New_York
+        BEGIN:STANDARD
+        DTSTART:19701101T020000
+        TZOFFSETFROM:-0400
+        TZOFFSETTO:-0500
+        END:STANDARD
+        END:VTIMEZONE
         BEGIN:VEVENT
         UID:meeting
-        DTSTART;VALUE=DATE:20240415
-        SUMMARY:Work meeting
+        DTSTART;TZID=America/New_York:20240415T090000
+        RRULE:FREQ=WEEKLY
+        SUMMARY:Weekly work meeting
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:meeting
+        RECURRENCE-ID;TZID=America/New_York:20240422T090000
+        DTSTART;TZID=America/New_York:20240422T100000
+        SUMMARY:Rescheduled work meeting
         END:VEVENT
         END:VCALENDAR
         """;

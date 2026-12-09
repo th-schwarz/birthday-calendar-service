@@ -13,11 +13,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import lombok.extern.slf4j.Slf4j;
 import net.fortuna.ical4j.data.CalendarBuilder;
 import net.fortuna.ical4j.data.ParserException;
 import net.fortuna.ical4j.model.Calendar;
 import net.fortuna.ical4j.model.Property;
-import net.fortuna.ical4j.model.component.CalendarComponent;
 import net.fortuna.ical4j.model.component.VEvent;
 import net.fortuna.ical4j.model.property.Categories;
 import net.fortuna.ical4j.model.property.DtStart;
@@ -27,6 +27,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Utility class providing methods to work with calendar events and contacts.
  */
+@Slf4j
 public class CalUtil {
 
   private CalUtil() {
@@ -84,9 +85,13 @@ public class CalUtil {
       String contentType = davResource.getContentType();
       if (contentType != null && contentType.contains(CALENDAR_CONTENT_TYPE)) {
         URL eventUrl = new URL(NetUtil.getBaseUrl(calUrl) + davResource.getHref().getPath());
-        VEvent event = convert(sardine, eventUrl);
-        if (event != null && hasCategory(event, category)) {
-          events.put(event, eventUrl);
+        try {
+          VEvent event = convert(sardine, eventUrl);
+          if (event != null && hasCategory(event, category)) {
+            events.put(event, eventUrl);
+          }
+        } catch (RuntimeException e) {
+          log.warn("Skipping calendar resource {} because it could not be parsed: {}", eventUrl, e.getMessage());
         }
       }
     }
@@ -115,13 +120,14 @@ public class CalUtil {
   /**
    * Converts an event behindURL into a VEvent object by retrieving and parsing the content using the provided Sardine client.
    * This method fetches the data from the given URL, processes it as an iCalendar object, and extracts the VEvent component.
-   * If the data cannot be parsed or does not contain exactly one VEvent, an exception is thrown.
+   * Non-event components are ignored. If multiple events are present, the recurring master event is returned.
+   * If the data cannot be parsed or contains multiple unrelated events, an exception is thrown.
    *
    * @param sardine  the Sardine HTTP client used to interact with the DAV server
    * @param eventUrl the URL of the calendar event to be converted into a VEvent object
    * @return a VEvent object if successfully parsed and found, or null if no event could be parsed
    * @throws IllegalArgumentException if the URL content cannot be parsed, the data is invalid,
-   *                                  or it contains an unexpected number of calendar components
+   *                                  or it contains multiple unrelated events
    */
   public static @Nullable VEvent convert(Sardine sardine, URL eventUrl)
       throws IllegalArgumentException {
@@ -130,15 +136,24 @@ public class CalUtil {
         // Parse the iCalendar content
         CalendarBuilder builder = new CalendarBuilder();
         Calendar calendar = builder.build(inputStream);
-        if (calendar.getComponents().size() != 1) {
-          throw new IllegalArgumentException("Unexpected number of calendar components: " + calendar.getComponents().size()
-              + " for URL: " + eventUrl + " (expected: 1)");
+        List<VEvent> events = calendar.getComponents().stream()
+            .filter(VEvent.class::isInstance)
+            .map(VEvent.class::cast)
+            .toList();
+        if (events.isEmpty()) {
+          return null;
         }
-
-        CalendarComponent component = calendar.getComponents().get(0);
-        if (component instanceof VEvent event) {
-          return event;
+        if (events.size() == 1) {
+          return events.get(0);
         }
+        List<VEvent> masterEvents = events.stream()
+            .filter(event -> event.getProperty("RECURRENCE-ID").isEmpty())
+            .toList();
+        if (masterEvents.size() == 1) {
+          return masterEvents.get(0);
+        }
+        throw new IllegalArgumentException("Unexpected number of unrelated events: " + events.size()
+            + " for URL: " + eventUrl + " (expected: 1 master event)");
       }
     } catch (ParserException | IOException e) {
       throw new IllegalArgumentException(e);
