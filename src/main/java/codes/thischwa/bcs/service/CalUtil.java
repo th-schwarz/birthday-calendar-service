@@ -19,6 +19,7 @@ import net.fortuna.ical4j.model.Calendar;
 import net.fortuna.ical4j.model.Property;
 import net.fortuna.ical4j.model.component.CalendarComponent;
 import net.fortuna.ical4j.model.component.VEvent;
+import net.fortuna.ical4j.model.property.Categories;
 import net.fortuna.ical4j.model.property.DtStart;
 import net.fortuna.ical4j.model.property.Uid;
 import org.jspecify.annotations.Nullable;
@@ -69,23 +70,46 @@ public class CalUtil {
    *
    * @param sardine the Sardine HTTP client used for interacting with the DAV server
    * @param calUrl  the URL of the calendar resource to scan for events
+   * @param category the category identifying events managed by BCS
    * @return a map where the key is the VEvent object representing a birthday event,
    *     and the value is the URL of the corresponding calendar entry
    * @throws IOException if an I/O error occurs during interaction with the remote server
    */
-  public static Map<VEvent, URL> collectBirthdayEvents(Sardine sardine, String calUrl)
+  public static Map<VEvent, URL> collectBirthdayEvents(Sardine sardine, String calUrl, String category)
       throws IOException {
     Map<VEvent, URL> events = new HashMap<>();
     List<DavResource> davResources = sardine.list(calUrl);
     davResources = davResources.stream().filter(e -> !e.isDirectory()).toList();
     for (DavResource davResource : davResources) {
-      if (davResource.getContentType().contains(CALENDAR_CONTENT_TYPE)) {
+      String contentType = davResource.getContentType();
+      if (contentType != null && contentType.contains(CALENDAR_CONTENT_TYPE)) {
         URL eventUrl = new URL(NetUtil.getBaseUrl(calUrl) + davResource.getHref().getPath());
         VEvent event = convert(sardine, eventUrl);
-        events.put(event, eventUrl);
+        if (event != null && hasCategory(event, category)) {
+          events.put(event, eventUrl);
+        }
       }
     }
     return events;
+  }
+
+  /**
+   * Checks whether an event has the configured category as an individual category value.
+   *
+   * @param event the event to check
+   * @param category the category identifying events managed by BCS
+   * @return true if the event has the category, false otherwise
+   */
+  public static boolean hasCategory(VEvent event, String category) {
+    if (category == null || category.isBlank()) {
+      return false;
+    }
+    String expectedCategory = category.trim();
+    return event.getProperties().stream()
+        .filter(Categories.class::isInstance)
+        .map(Categories.class::cast)
+        .flatMap(categories -> categories.getCategories().getTexts().stream())
+        .anyMatch(value -> value.trim().equalsIgnoreCase(expectedCategory));
   }
 
   /**

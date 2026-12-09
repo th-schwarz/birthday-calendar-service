@@ -76,7 +76,8 @@ public class CalHandler {
     Sardine sardine = sardineInitializer.getSardine();
     log.info("Syncing birthday events of {} contacts.", contacts.size());
 
-    Map<VEvent, URL> allBirthdayEvents = CalUtil.collectBirthdayEvents(sardine, davConf.getCalDavUri().toString());
+    Map<VEvent, URL> allBirthdayEvents = CalUtil.collectBirthdayEvents(sardine,
+        davConf.getCalDavUri().toString(), conf.calendarCategory());
     ExistingEventData eventData = buildExistingEventData(allBirthdayEvents);
 
     deleteOutdatedEvents(sardine, contacts, eventData);

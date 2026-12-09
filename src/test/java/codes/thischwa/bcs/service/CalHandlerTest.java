@@ -87,6 +87,7 @@ class CalHandlerTest {
         BEGIN:VEVENT
         UID:uuid-1
         DTSTART;VALUE=DATE:20240415
+        CATEGORIES:BIRTHDAY
         SUMMARY:Birthday: John Doe
         RRULE:FREQ=YEARLY
         END:VEVENT
@@ -135,6 +136,7 @@ class CalHandlerTest {
         BEGIN:VEVENT
         UID:uuid-1
         DTSTART;VALUE=DATE:20240415
+        CATEGORIES:BIRTHDAY
         SUMMARY:Birthday: John Doe
         RRULE:FREQ=YEARLY
         END:VEVENT
@@ -171,6 +173,7 @@ class CalHandlerTest {
         BEGIN:VEVENT
         UID:uuid-old
         DTSTART;VALUE=DATE:20240415
+        CATEGORIES:BIRTHDAY
         SUMMARY:Birthday: Old Contact
         RRULE:FREQ=YEARLY
         END:VEVENT
@@ -187,6 +190,35 @@ class CalHandlerTest {
     verify(sardine).delete("https://example.com/calendars/birthday/uuid-old.ics");
     verify(sardine).put(eq("https://example.com/calendars/birthday/uuid-new.ics"),
         any(byte[].class), eq("text/calendar"));
+  }
+
+  @Test
+  void testSyncEventsWithBirthdayChanges_DoesNotDeleteForeignEvent() throws Exception {
+    when(sardineInitializer.canAccessBaseUrl()).thenReturn(true);
+
+    DavResource resource = mock(DavResource.class);
+    when(resource.isDirectory()).thenReturn(false);
+    when(resource.getContentType()).thenReturn("text/calendar");
+    when(resource.getHref()).thenReturn(new URI("/calendars/birthday/meeting.ics"));
+    when(sardine.list("https://example.com/calendars/birthday/")).thenReturn(List.of(resource));
+
+    String icsContent = """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID://Test//Other//EN
+        BEGIN:VEVENT
+        UID:meeting
+        DTSTART;VALUE=DATE:20240415
+        SUMMARY:Work meeting
+        END:VEVENT
+        END:VCALENDAR
+        """;
+    when(sardine.get(anyString())).thenReturn(new ByteArrayInputStream(icsContent.getBytes()));
+
+    calHandler.syncEventsWithBirthdayChanges(List.of());
+
+    verify(sardine, never()).delete(anyString());
+    verify(sardine, never()).put(anyString(), any(byte[].class), anyString());
   }
 
   @Test

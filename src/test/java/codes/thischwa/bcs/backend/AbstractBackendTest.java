@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import codes.thischwa.bcs.Contact;
 import codes.thischwa.bcs.TestBcgApp;
+import codes.thischwa.bcs.conf.BcsConf;
 import codes.thischwa.bcs.conf.DavConf;
 import codes.thischwa.bcs.service.BirthdayCalGenerator;
 import codes.thischwa.bcs.service.CalUtil;
@@ -68,6 +69,9 @@ public abstract class AbstractBackendTest {
 
   @Autowired
   protected DavConf davConf;
+
+  @Autowired
+  protected BcsConf bcsConf;
 
   @Autowired
   protected SardineInitializer sardineInitializer;
@@ -185,6 +189,7 @@ public abstract class AbstractBackendTest {
     putVCard(davConf.getCardDavUris().stream().findFirst().orElseThrow() + janeWithBirthDay.identifier(), buildVCard(janeWithBirthDay));
     putVCard(davConf.getCardDavUris().stream().findFirst().orElseThrow() + johnWithBirthday.identifier(), buildVCard(johnWithBirthday));
     putVCard(davConf.getCardDavUris().stream().findFirst().orElseThrow() + richard.identifier(), buildVCard(richard));
+    putForeignCalendarEvent();
   }
 
   @Test
@@ -258,6 +263,10 @@ public abstract class AbstractBackendTest {
     assertFalse(johnEventStillExists, "John Smith's birthday event should be deleted after contact removal");
     boolean janeEventStillExists =
         eventsAfterDeletion.stream().anyMatch(e -> e.getSummary().getValue().contains("Jane"));
+    boolean foreignEventStillExists = sardine.list(davConf.getCalDavUri().toString()).stream()
+        .anyMatch(resource -> !resource.isDirectory()
+            && resource.getHref().getPath().endsWith("foreign-event.ics"));
+    assertTrue(foreignEventStillExists, "Foreign calendar event should remain after sync");
     assumeTrue(janeEventStillExists, "Jane Doe's birthday event should still exist");
   }
 
@@ -363,8 +372,26 @@ public abstract class AbstractBackendTest {
   }
 
   private List<VEvent> listBirthdayEvents(Sardine sardine) throws IOException {
-    Map<VEvent, URL> eventUrls = CalUtil.collectBirthdayEvents(sardine, davConf.getCalDavUri().toString());
+    Map<VEvent, URL> eventUrls = CalUtil.collectBirthdayEvents(sardine,
+        davConf.getCalDavUri().toString(), bcsConf.calendarCategory());
     log.debug("Found {} birthday events.", eventUrls.size());
     return new ArrayList<>(eventUrls.keySet());
+  }
+
+  private void putForeignCalendarEvent() throws IOException {
+    String icsContent = """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//Test//Other Calendar//EN
+        BEGIN:VEVENT
+        UID:foreign-event
+        DTSTART;VALUE=DATE:20240415
+        SUMMARY:Work meeting
+        END:VEVENT
+        END:VCALENDAR
+        """;
+    String eventUrl = davConf.getCalDavUri() + "foreign-event.ics";
+    sardineInitializer.getSardine().put(eventUrl, icsContent.getBytes(StandardCharsets.UTF_8),
+        CALENDAR_CONTENT_TYPE);
   }
 }
