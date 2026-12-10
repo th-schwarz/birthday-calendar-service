@@ -155,6 +155,17 @@ class TemporalUtilTest {
   }
 
   @Test
+  void testToEventDate_WithLeapDayUsesMostRecentLeapYear() {
+    MonthDay leapDay = MonthDay.of(2, 29);
+    int mostRecentLeapYear = LocalDate.now().getYear();
+    while (!java.time.Year.isLeap(mostRecentLeapYear)) {
+      mostRecentLeapYear--;
+    }
+
+    assertEquals(LocalDate.of(mostRecentLeapYear, 2, 29), TemporalUtil.toEventDate(leapDay));
+  }
+
+  @Test
   void testToEventDate_WithUnsupportedType() {
     assertThrows(IllegalArgumentException.class, () ->
         TemporalUtil.toEventDate(java.time.LocalTime.now()));

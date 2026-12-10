@@ -1,8 +1,11 @@
 package codes.thischwa.bcs.conf;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import java.net.URI;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
@@ -17,14 +20,16 @@ import org.springframework.web.util.UriComponentsBuilder;
  * @param retryDelayInSeconds The delay in seconds for scheduled tasks or updates.
  * @param maxRetries          The maximum number of trials for a specific operation.
  */
+@Validated
 @ConfigurationProperties(prefix = "dav")
 public record DavConf(
-    String user, String password, String baseUrl, String calPath, List<String> cardPaths,
-    Integer retryDelayInSeconds, Integer maxRetries) {
-
-  public URI getBaseUri() {
-    return UriComponentsBuilder.fromUriString(baseUrl).build().toUri();
-  }
+    @NotBlank String user,
+    @NotBlank String password,
+    @NotBlank String baseUrl,
+    @NotBlank String calPath,
+    @NotNull List<String> cardPaths,
+    @NotNull Integer retryDelayInSeconds,
+    @NotNull Integer maxRetries) {
 
   public URI getCalDavUri() {
     return UriComponentsBuilder.fromUriString(baseUrl).path(calPath).build().toUri();

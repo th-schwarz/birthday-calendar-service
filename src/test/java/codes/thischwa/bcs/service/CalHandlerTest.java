@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -56,14 +57,13 @@ class CalHandlerTest {
 
   @Test
   void testSyncEventsWithBirthdayChanges_CannotAccessBaseUrl() {
-    when(sardineInitializer.canAccessBaseUrl()).thenReturn(false);
-    when(davConf.maxRetries()).thenReturn(3);
+    doThrow(new IllegalStateException("Access timed out.")).when(sardineInitializer).requireAccess();
 
     List<Contact> contacts = List.of(
         new Contact("John", "Doe", "John Doe", MonthDay.of(4, 15), "uuid-1")
     );
 
-    IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
+    IllegalStateException exception = assertThrows(IllegalStateException.class, () ->
         calHandler.syncEventsWithBirthdayChanges(contacts));
 
     assertTrue(exception.getMessage().contains("timed out"));
@@ -150,7 +150,7 @@ class CalHandlerTest {
 
     calHandler.syncEventsWithBirthdayChanges(contacts);
 
-    verify(sardine).delete("https://example.com/calendars/birthday/uuid-1.ics");
+    verify(sardine, never()).delete("https://example.com/calendars/birthday/uuid-1.ics");
     verify(sardine).put(eq("https://example.com/calendars/birthday/uuid-1.ics"),
         any(byte[].class), eq("text/calendar"));
   }
@@ -246,6 +246,19 @@ class CalHandlerTest {
 
     assertThrows(IllegalArgumentException.class, () ->
         calHandler.syncEventsWithBirthdayChanges(contacts));
+  }
+
+  @Test
+  void testSyncEventsWithBirthdayChanges_LeapDayRecursOnLastFebruaryDay() throws Exception {
+    when(sardine.list("https://example.com/calendars/birthday/")).thenReturn(List.of());
+    Contact contact = new Contact("Leap", "Day", "Leap Day", MonthDay.of(2, 29), "leap-day");
+
+    calHandler.syncEventsWithBirthdayChanges(List.of(contact));
+
+    org.mockito.ArgumentCaptor<byte[]> eventContent = org.mockito.ArgumentCaptor.forClass(byte[].class);
+    verify(sardine).put(eq("https://example.com/calendars/birthday/leap-day.ics"), eventContent.capture(),
+        eq("text/calendar"));
+    assertTrue(new String(eventContent.getValue()).contains("RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1"));
   }
 
   @Test

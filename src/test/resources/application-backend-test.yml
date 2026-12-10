@@ -8,7 +8,7 @@ event:
   summary: "🎂 ~first-name~ ~last-name~"
   description: "Birthday: ~birthday~"
   date-format: yyyy-MM-dd
-  data-format-short: MMMM d
+  date-format-short: MMMM d
   alarm: 1d
 
 dav:

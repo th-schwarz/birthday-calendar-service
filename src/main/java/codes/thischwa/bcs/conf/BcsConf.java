@@ -1,6 +1,8 @@
 package codes.thischwa.bcs.conf;
 
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
 /**
  * Configuration properties for the BCS application. These properties are mapped from configuration
@@ -12,8 +14,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param runOnStart       A flag indicating whether the associated task should run on application
  *                         startup.
  */
+@Validated
 @ConfigurationProperties(prefix = "bcs")
-public record BcsConf(String product, String calendarCategory, String cron, boolean runOnStart) {
+public record BcsConf(
+    @NotBlank String product,
+    @NotBlank String calendarCategory,
+    @NotBlank String cron,
+    boolean runOnStart) {
 
   public String getProdId() {
     return String.format("-//%s//iCal4j 1.0//EN", product);

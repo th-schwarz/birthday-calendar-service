@@ -7,6 +7,7 @@ import com.github.sardine.DavResource;
 import com.github.sardine.Sardine;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.net.URL;
 import java.time.temporal.Temporal;
 import java.util.HashMap;
@@ -84,7 +85,7 @@ public class CalUtil {
     for (DavResource davResource : davResources) {
       String contentType = davResource.getContentType();
       if (contentType != null && contentType.contains(CALENDAR_CONTENT_TYPE)) {
-        URL eventUrl = new URL(NetUtil.getBaseUrl(calUrl) + davResource.getHref().getPath());
+        URL eventUrl = URI.create(NetUtil.getBaseUrl(calUrl) + davResource.getHref().getRawPath()).toURL();
         try {
           VEvent event = convert(sardine, eventUrl);
           if (event != null && hasCategory(event, category)) {

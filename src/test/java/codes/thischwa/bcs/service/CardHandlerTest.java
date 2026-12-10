@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -161,10 +162,9 @@ class CardHandlerTest {
 
   @Test
   void testReadContactsWithBirthday_CannotAccessBaseUrl() {
-    when(sardineInitializer.canAccessBaseUrl()).thenReturn(false);
-    when(davConf.maxRetries()).thenReturn(3);
+    doThrow(new IllegalStateException("Access timed out.")).when(sardineInitializer).requireAccess();
 
-    IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
+    IllegalStateException exception = assertThrows(IllegalStateException.class, () ->
         cardHandler.readContactsWithBirthday());
 
     assertTrue(exception.getMessage().contains("timed out"));

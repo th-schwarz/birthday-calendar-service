@@ -6,14 +6,8 @@ import com.github.sardine.impl.SardineImpl;
 import java.io.IOException;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.http.HttpRequest;
-import org.apache.http.HttpResponse;
-import org.apache.http.ProtocolException;
-import org.apache.http.client.CircularRedirectException;
-import org.apache.http.client.methods.HttpUriRequest;
-import org.apache.http.impl.client.DefaultRedirectStrategy;
+import org.apache.http.client.config.RequestConfig;
 import org.apache.http.impl.client.HttpClientBuilder;
-import org.apache.http.protocol.HttpContext;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
@@ -28,7 +22,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>Features include:
  * <ul>
- * <li>Initialization of a custom Sardine client with a limited redirect strategy.
+ * <li>Initialization of a custom Sardine client with a limited, same-origin redirect strategy.
  * <li>Verification of access to the base URL with retry logic.
  * </ul>
  */
@@ -72,7 +66,7 @@ public class SardineInitializer {
           return true;
         }
       } catch (IOException e) {
-        log.warn("Error while checking access to {} (trails: {}/{}): {}", davConf.baseUrl(),
+        log.warn("Error while checking access to {} (attempts: {}/{}): {}", davConf.baseUrl(),
             i + 1, davConf.maxRetries(), e.getMessage());
       }
       try {
@@ -85,30 +79,40 @@ public class SardineInitializer {
     return false;
   }
 
+  /**
+   * Ensures that the base URL configured in the DAV configuration is accessible.
+   *
+   * @throws IllegalStateException if the base URL is not accessible within the defined retry attempts.
+   */
+  public void requireAccess() {
+    if (!canAccessBaseUrl()) {
+      log.error("Access to {} timed out after {} attempts.", davConf.baseUrl(), davConf.maxRetries());
+      throw new IllegalStateException("Access to " + davConf.baseUrl() + " timed out.");
+    }
+  }
+
+  /**
+   * Releases the resources of the underlying Sardine client.
+   */
+  public void close() {
+    try {
+      sardine.shutdown();
+    } catch (IOException e) {
+      log.warn("Error while shutting down the DAV client: {}", e.getMessage());
+    }
+  }
+
   private static class CustomFactory {
+    private static final int MAX_REDIRECTS = 3;
+
     static Sardine begin(String username, String password) {
       HttpClientBuilder builder = HttpClientBuilder.create();
 
-      // Set a custom redirect strategy with limited redirects
-      builder.setRedirectStrategy(new LimitedRedirectStrategy());
+      // Limit redirects per request and allow only redirects to the same origin
+      builder.setDefaultRequestConfig(RequestConfig.custom().setMaxRedirects(MAX_REDIRECTS).build());
+      builder.setRedirectStrategy(new SameOriginRedirectStrategy());
 
       return new SardineImpl(builder, username, password);
-    }
-
-    private static class LimitedRedirectStrategy extends DefaultRedirectStrategy {
-      private static final int MAX_REDIRECTS = 3;
-      private final ThreadLocal<Integer> redirectCount = ThreadLocal.withInitial(() -> 0);
-
-      @Override
-      public HttpUriRequest getRedirect(HttpRequest request, HttpResponse response, HttpContext context) throws ProtocolException {
-        int count = redirectCount.get();
-        if (count >= MAX_REDIRECTS) {
-          redirectCount.set(0);
-          throw new CircularRedirectException("Maximum redirects (" + MAX_REDIRECTS + ") exceeded");
-        }
-        redirectCount.set(count + 1);
-        return super.getRedirect(request, response, context);
-      }
     }
   }
 }

@@ -1,6 +1,7 @@
 package codes.thischwa.bcs.conf;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import codes.thischwa.bcs.AbstractTest;
@@ -42,6 +43,15 @@ class EventConfTest extends AbstractTest {
     assertThrows(IllegalArgumentException.class,
         () -> new EventConf("🎂 ~first-name~ ~last-name~", "Birthday: ~birthday~", "yyyy-MM-dd", "MM--dd",
             "30s"));
+  }
+
+  @Test
+  void testMissingAlarmConfigurationIsOptional() {
+    EventConf withoutAlarm = new EventConf("summary", "description", "yyyy-MM-dd", "MM-dd", null);
+    EventConf blankAlarm = new EventConf("summary", "description", "yyyy-MM-dd", "MM-dd", " ");
+
+    assertNull(withoutAlarm.getAlarmDuration());
+    assertNull(blankAlarm.getAlarmDuration());
   }
 
   @Test
