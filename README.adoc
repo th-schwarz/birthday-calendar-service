@@ -111,13 +111,13 @@ dav:
 ----
 
 - `bcs.calendar-category`: The value depends on the categories of the caldav server and its localization. +
-*This value is used to delete and create birthday events, the value must be set correctly initially and must not be changed!*
+*This value is used to identify legacy birthday events, so it must match the existing calendar category. New events also carry the `X-BCS-MANAGED:TRUE` marker.*
 - `bcs.cron`: The cron trigger used to schedule the synchronization of birthdays.
 - `bcs.run-on-start`: Optional parameter, default is false. If it is true, the sync starts immediately on start.
 - `dav.user`, `dav.password`: Authentication credentials for the DAV server.
 - `dav.base-url`: The base URL of the DAV server (`schema://host(:port)`). All paths below are relative to this server.
 - `dav.card-paths`: List of address book paths from which birthdays are read.
-- `dav.cal-path`: The path of the birthday calendar which must be created. _To be on the safe side, it's a good idea to use an extra birthday calendar! But it is not mandatory since https://github.com/th-schwarz/birthday-calendar-service/issues/2[A remote event should only be deleted if its categories contain the defined birthday category.]_ was implemented.
+- `dav.cal-path`: The path of the birthday calendar which must be created. _To be on the safe side, it's a good idea to use an extra birthday calendar! But it is not mandatory: BCS manages events marked with `X-BCS-MANAGED:TRUE` or, for compatibility with existing events, events whose categories contain the configured birthday category._
 - `dav.retry-delay-in-seconds`: This property determines the delay interval (in seconds) between retries in the case of network problems. The default setting is _10_.
 - `dav.max-retries`: The maximum number of retries due to network errors. The default setting is _5_.
 

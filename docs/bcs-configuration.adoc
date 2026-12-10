@@ -37,7 +37,7 @@ Application settings:
 
 - `bcs.product`: Name of the product used in the created calendar files, known as 'prodId'.
 - `bcs.calendar-category`: The value depends on the categories of the caldav server and its localization. +
-*as this value is used to delete and create birthdays, the value must be set correctly initially and must not be changed!*
+*This value identifies legacy birthday events and must match their existing calendar category. New events also carry the `X-BCS-MANAGED:TRUE` marker.*
 - `bcs.run-on-start`: The creation of the birthday calendar will be triggered directly at the start of the service.
 
 Event settings:
@@ -73,4 +73,4 @@ dav:
 - `dav.user`, `dav.password`: Authentication credentials for the DAV server.
 - `dav.base-url`: The base URL of the DAV server (`schema://host(:port)`). All paths below are relative to this server.
 - `dav.card-paths`: List of address book paths from which birthdays are read.
-- `dav.cal-path`: The path of the birthday calendar which must be created. _To be on the safe side, it's a good idea to use an extra birthday calendar! But it is not mandatory since https://github.com/th-schwarz/birthday-calendar-service/issues/2[A remote event should only be deleted if its categories contain the defined birthday category.]_
+- `dav.cal-path`: The path of the birthday calendar which must be created. _To be on the safe side, it's a good idea to use an extra birthday calendar! But it is not mandatory: BCS manages events marked with `X-BCS-MANAGED:TRUE` or, for compatibility with existing events, events whose categories contain the configured birthday category._

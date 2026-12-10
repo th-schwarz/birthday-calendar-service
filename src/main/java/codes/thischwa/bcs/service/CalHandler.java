@@ -33,6 +33,7 @@ import net.fortuna.ical4j.model.property.Summary;
 import net.fortuna.ical4j.model.property.Transp;
 import net.fortuna.ical4j.model.property.Uid;
 import net.fortuna.ical4j.model.property.Version;
+import net.fortuna.ical4j.model.property.XProperty;
 import net.fortuna.ical4j.transform.recurrence.Frequency;
 import org.springframework.stereotype.Service;
 
@@ -129,7 +130,8 @@ public class CalHandler {
 
     for (Contact contact : contacts) {
       ExistingEvent existingEvent = existingEvents.get(contact.identifier());
-      if (existingEvent == null || !CalUtil.isBirthdayEquals(existingEvent.event(), contact)) {
+      if (existingEvent == null || !CalUtil.hasManagedMarker(existingEvent.event())
+          || !CalUtil.isBirthdayEquals(existingEvent.event(), contact)) {
         changedPeople.add(contact);
         log.debug("Found new or updated event for: {}", contact.getFullName());
       }
@@ -209,6 +211,7 @@ public class CalHandler {
 
     // add other properties
     birthdayEvent.add(new Categories(conf.calendarCategory()));
+    birthdayEvent.add(new XProperty(CalUtil.MANAGED_PROPERTY, CalUtil.MANAGED_VALUE));
     birthdayEvent.add(new Transp(Transp.VALUE_TRANSPARENT));
     birthdayEvent.add(new Description(description));
     birthdayEvent.add(new Status(Status.VALUE_CONFIRMED));

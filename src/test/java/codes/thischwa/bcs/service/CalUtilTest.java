@@ -177,6 +177,46 @@ class CalUtilTest {
   }
 
   @Test
+  void testCollectBirthdayEvents_UsesManagedMarkerWhenCategoryIsMissing() throws Exception {
+    Sardine sardine = mock(Sardine.class);
+    String calUrl = "https://example.com/calendars/user/birthday/";
+
+    DavResource managedResource = mock(DavResource.class);
+    when(managedResource.isDirectory()).thenReturn(false);
+    when(managedResource.getContentType()).thenReturn("text/calendar");
+    when(managedResource.getHref()).thenReturn(new URL(calUrl + "managed.ics").toURI());
+
+    DavResource unmanagedResource = mock(DavResource.class);
+    when(unmanagedResource.isDirectory()).thenReturn(false);
+    when(unmanagedResource.getContentType()).thenReturn("text/calendar");
+    when(unmanagedResource.getHref()).thenReturn(new URL(calUrl + "unmanaged.ics").toURI());
+
+    when(sardine.list(calUrl)).thenReturn(List.of(managedResource, unmanagedResource));
+    when(sardine.get("https://example.com/calendars/user/birthday/managed.ics"))
+        .thenReturn(new ByteArrayInputStream(calendarEventWithMarker("managed", "TRUE").getBytes()));
+    when(sardine.get("https://example.com/calendars/user/birthday/unmanaged.ics"))
+        .thenReturn(new ByteArrayInputStream(calendarEventWithMarker("unmanaged", "FALSE").getBytes()));
+
+    Map<VEvent, URL> events = CalUtil.collectBirthdayEvents(sardine, calUrl, "BIRTHDAY");
+
+    assertEquals(1, events.size());
+    VEvent event = events.keySet().iterator().next();
+    assertEquals("managed", CalUtil.extractContactsUuidFromEvent(event));
+    assertTrue(CalUtil.hasManagedMarker(event));
+  }
+
+  @Test
+  void testHasManagedMarkerRequiresTrueValue() {
+    VEvent managedEvent = parseEvent(calendarEventWithMarker("managed", "TRUE"));
+    VEvent falseMarkerEvent = parseEvent(calendarEventWithMarker("unmanaged", "FALSE"));
+    VEvent unmarkedEvent = parseEvent(calendarEvent("unmarked", "BIRTHDAY"));
+
+    assertTrue(CalUtil.hasManagedMarker(managedEvent));
+    assertFalse(CalUtil.hasManagedMarker(falseMarkerEvent));
+    assertFalse(CalUtil.hasManagedMarker(unmarkedEvent));
+  }
+
+  @Test
   void testCollectBirthdayEvents_FiltersNonCalendarContent() throws Exception {
     Sardine sardine = mock(Sardine.class);
     String calUrl = "https://example.com/calendars/user/birthday/";
@@ -420,5 +460,20 @@ class CalUtilTest {
         END:VEVENT
         END:VCALENDAR
         """.formatted(uid, category);
+  }
+
+  private String calendarEventWithMarker(String uid, String markerValue) {
+    return """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//Test//Test//EN
+        BEGIN:VEVENT
+        UID:%s
+        DTSTART;VALUE=DATE:20240415
+        X-BCS-MANAGED:%s
+        SUMMARY:Event
+        END:VEVENT
+        END:VCALENDAR
+        """.formatted(uid, markerValue);
   }
 }

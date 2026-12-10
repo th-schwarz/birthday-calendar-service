@@ -31,6 +31,9 @@ import org.jspecify.annotations.Nullable;
 @Slf4j
 public class CalUtil {
 
+  public static final String MANAGED_PROPERTY = "X-BCS-MANAGED";
+  public static final String MANAGED_VALUE = "TRUE";
+
   private CalUtil() {
   }
 
@@ -68,7 +71,7 @@ public class CalUtil {
   /**
    * Collects and returns a map of birthday events along with their corresponding URLs from a calendar resource.
    * The method processes the provided calendar URL to list all entries, filters for calendar content,
-   * and attempts to parse and convert them into VEvent objects.
+   * and attempts to parse and convert events marked as managed by BCS into VEvent objects.
    *
    * @param sardine the Sardine HTTP client used for interacting with the DAV server
    * @param calUrl  the URL of the calendar resource to scan for events
@@ -88,7 +91,7 @@ public class CalUtil {
         URL eventUrl = URI.create(NetUtil.getBaseUrl(calUrl) + davResource.getHref().getRawPath()).toURL();
         try {
           VEvent event = convert(sardine, eventUrl);
-          if (event != null && hasCategory(event, category)) {
+          if (event != null && isManagedEvent(event, category)) {
             events.put(event, eventUrl);
           }
         } catch (RuntimeException e) {
@@ -116,6 +119,30 @@ public class CalUtil {
         .map(Categories.class::cast)
         .flatMap(categories -> categories.getCategories().getTexts().stream())
         .anyMatch(value -> value.trim().equalsIgnoreCase(expectedCategory));
+  }
+
+  /**
+   * Checks whether an event carries the BCS managed marker.
+   *
+   * @param event the event to check
+   * @return true if the event has the BCS managed marker set to {@code TRUE}
+   */
+  public static boolean hasManagedMarker(VEvent event) {
+    return event.getProperties().stream()
+        .filter(property -> MANAGED_PROPERTY.equalsIgnoreCase(property.getName()))
+        .anyMatch(property -> property.getValue() != null
+            && MANAGED_VALUE.equalsIgnoreCase(property.getValue().trim()));
+  }
+
+  /**
+   * Checks whether an event is managed by BCS, using the explicit marker or the legacy category.
+   *
+   * @param event the event to check
+   * @param category the category identifying legacy BCS events
+   * @return true if the event has the BCS managed marker or configured category
+   */
+  public static boolean isManagedEvent(VEvent event, String category) {
+    return hasManagedMarker(event) || hasCategory(event, category);
   }
 
   /**

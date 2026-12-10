@@ -88,6 +88,7 @@ class CalHandlerTest {
         UID:uuid-1
         DTSTART;VALUE=DATE:20240415
         CATEGORIES:BIRTHDAY
+        X-BCS-MANAGED:TRUE
         SUMMARY:Birthday: John Doe
         RRULE:FREQ=YEARLY
         END:VEVENT
@@ -105,6 +106,38 @@ class CalHandlerTest {
   }
 
   @Test
+  void testSyncEventsWithBirthdayChanges_MigratesLegacyEventWithCategory() throws Exception {
+    DavResource resource = mock(DavResource.class);
+    when(resource.isDirectory()).thenReturn(false);
+    when(resource.getContentType()).thenReturn("text/calendar");
+    when(resource.getHref()).thenReturn(new URI("/calendars/birthday/uuid-1.ics"));
+    when(sardine.list("https://example.com/calendars/birthday/")).thenReturn(List.of(resource));
+
+    String icsContent = """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//Test//BCS//EN
+        BEGIN:VEVENT
+        UID:uuid-1
+        DTSTART;VALUE=DATE:20240415
+        CATEGORIES:BIRTHDAY
+        SUMMARY:Birthday: John Doe
+        RRULE:FREQ=YEARLY
+        END:VEVENT
+        END:VCALENDAR
+        """;
+    when(sardine.get(anyString())).thenReturn(new ByteArrayInputStream(icsContent.getBytes()));
+
+    Contact contact = new Contact("John", "Doe", "John Doe", MonthDay.of(4, 15), "uuid-1");
+    calHandler.syncEventsWithBirthdayChanges(List.of(contact));
+
+    org.mockito.ArgumentCaptor<byte[]> eventContent = org.mockito.ArgumentCaptor.forClass(byte[].class);
+    verify(sardine).put(eq("https://example.com/calendars/birthday/uuid-1.ics"), eventContent.capture(),
+        eq("text/calendar"));
+    assertTrue(new String(eventContent.getValue()).contains("X-BCS-MANAGED:TRUE"));
+  }
+
+  @Test
   void testSyncEventsWithBirthdayChanges_AddNewEvent() throws Exception {
     when(sardineInitializer.canAccessBaseUrl()).thenReturn(true);
     when(sardine.list("https://example.com/calendars/birthday/")).thenReturn(List.of());
@@ -114,8 +147,10 @@ class CalHandlerTest {
 
     calHandler.syncEventsWithBirthdayChanges(contacts);
 
-    verify(sardine).put(eq("https://example.com/calendars/birthday/uuid-2.ics"),
-        any(byte[].class), eq("text/calendar"));
+    org.mockito.ArgumentCaptor<byte[]> eventContent = org.mockito.ArgumentCaptor.forClass(byte[].class);
+    verify(sardine).put(eq("https://example.com/calendars/birthday/uuid-2.ics"), eventContent.capture(),
+        eq("text/calendar"));
+    assertTrue(new String(eventContent.getValue()).contains("X-BCS-MANAGED:TRUE"));
   }
 
   @Test
@@ -218,6 +253,7 @@ class CalHandlerTest {
         UID:meeting
         DTSTART;TZID=America/New_York:20240415T090000
         RRULE:FREQ=WEEKLY
+        X-BCS-MANAGED:TRUE
         SUMMARY:Weekly work meeting
         END:VEVENT
         BEGIN:VEVENT
@@ -232,7 +268,7 @@ class CalHandlerTest {
 
     calHandler.syncEventsWithBirthdayChanges(List.of());
 
-    verify(sardine, never()).delete(anyString());
+    verify(sardine).delete("https://example.com/calendars/birthday/meeting.ics");
     verify(sardine, never()).put(anyString(), any(byte[].class), anyString());
   }
 

@@ -202,6 +202,9 @@ public abstract class AbstractBackendTest {
     generator.processBirthdayEvents();
     List<VEvent> eventsAfterFirstSync = listBirthdayEvents(sardine);
     assertEquals(2, eventsAfterFirstSync.size(), "Expected exactly 2 birthday events");
+    assertTrue(eventsAfterFirstSync.stream().allMatch(event -> event.getProperty(CalUtil.MANAGED_PROPERTY)
+        .map(property -> CalUtil.MANAGED_VALUE.equals(property.getValue())).orElse(false)),
+        "Every birthday event should carry the BCS managed marker");
     // Test birthdays
     log.info("Verifying birthdays for Jane Doe and John Smith");
     VEvent bdEvent = eventsAfterFirstSync.stream()
