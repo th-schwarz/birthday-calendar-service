@@ -1,5 +1,5 @@
 # Stage 1: Build the JAR using Maven
-FROM maven:3.9.6-eclipse-temurin-17 AS builder
+FROM maven:3.9.16-eclipse-temurin-17 AS builder
 
 LABEL org.opencontainers.image.description="Birthday Calendar Service creates and synchronizes a birthday calendar from CardDAV address book data."
 
@@ -14,12 +14,12 @@ COPY src ./src
 RUN mvn clean package -DskipTests
 
 # Stage 2: Minimal runtime image
-FROM eclipse-temurin:17-jdk-jammy
+FROM eclipse-temurin:17-jre-jammy
 
 WORKDIR /app
 
 # Optional: add tini to manage signals properly
-RUN apt-get update && apt-get install -y tini && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends tini && rm -rf /var/lib/apt/lists/*
 
 # Create a non-root user
 RUN useradd -m bcsuser
