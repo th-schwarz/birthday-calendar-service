@@ -12,6 +12,7 @@
     <logger name="org.apache.hc" level="info"/>
     <logger name="org.springframework.boot.autoconfigure.logging" level="info"/>
     <logger name="org.springframework.context" level="info"/>
+    <logger name="rg.testcontainers" level="info"/>
 
     <root level="debug">
         <appender-ref ref="current"/>
