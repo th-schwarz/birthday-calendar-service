@@ -136,16 +136,84 @@ class CalUtilTest {
         BEGIN:VEVENT
         UID:test-uid
         DTSTART;VALUE=DATE:20240415
+        CATEGORIES:BIRTHDAY
         SUMMARY:Birthday
         END:VEVENT
         END:VCALENDAR
         """;
     when(sardine.get(anyString())).thenReturn(new ByteArrayInputStream(icsContent.getBytes()));
 
-    Map<VEvent, URL> events = CalUtil.collectBirthdayEvents(sardine, calUrl);
+    Map<VEvent, URL> events = CalUtil.collectBirthdayEvents(sardine, calUrl, "BIRTHDAY");
 
     assertEquals(1, events.size());
     assertNotNull(events.keySet().iterator().next());
+  }
+
+  @Test
+  void testCollectBirthdayEvents_IgnoresEventsWithoutBirthdayCategory() throws Exception {
+    Sardine sardine = mock(Sardine.class);
+    String calUrl = "https://example.com/calendars/user/birthday/";
+
+    DavResource birthdayResource = mock(DavResource.class);
+    when(birthdayResource.isDirectory()).thenReturn(false);
+    when(birthdayResource.getContentType()).thenReturn("text/calendar");
+    when(birthdayResource.getHref()).thenReturn(new URL("https://example.com/calendars/user/birthday/birthday.ics").toURI());
+
+    DavResource foreignResource = mock(DavResource.class);
+    when(foreignResource.isDirectory()).thenReturn(false);
+    when(foreignResource.getContentType()).thenReturn("text/calendar");
+    when(foreignResource.getHref()).thenReturn(new URL("https://example.com/calendars/user/birthday/meeting.ics").toURI());
+
+    when(sardine.list(calUrl)).thenReturn(List.of(birthdayResource, foreignResource));
+    when(sardine.get("https://example.com/calendars/user/birthday/birthday.ics"))
+        .thenReturn(new ByteArrayInputStream(calendarEvent("birthday", "Work,Birthday").getBytes()));
+    when(sardine.get("https://example.com/calendars/user/birthday/meeting.ics"))
+        .thenReturn(new ByteArrayInputStream(calendarEvent("meeting", "Birthdays").getBytes()));
+
+    Map<VEvent, URL> events = CalUtil.collectBirthdayEvents(sardine, calUrl, "birthday");
+
+    assertEquals(1, events.size());
+    assertEquals("birthday", CalUtil.extractContactsUuidFromEvent(events.keySet().iterator().next()));
+  }
+
+  @Test
+  void testCollectBirthdayEvents_UsesManagedMarkerWhenCategoryIsMissing() throws Exception {
+    Sardine sardine = mock(Sardine.class);
+    String calUrl = "https://example.com/calendars/user/birthday/";
+
+    DavResource managedResource = mock(DavResource.class);
+    when(managedResource.isDirectory()).thenReturn(false);
+    when(managedResource.getContentType()).thenReturn("text/calendar");
+    when(managedResource.getHref()).thenReturn(new URL(calUrl + "managed.ics").toURI());
+
+    DavResource unmanagedResource = mock(DavResource.class);
+    when(unmanagedResource.isDirectory()).thenReturn(false);
+    when(unmanagedResource.getContentType()).thenReturn("text/calendar");
+    when(unmanagedResource.getHref()).thenReturn(new URL(calUrl + "unmanaged.ics").toURI());
+
+    when(sardine.list(calUrl)).thenReturn(List.of(managedResource, unmanagedResource));
+    when(sardine.get("https://example.com/calendars/user/birthday/managed.ics"))
+        .thenReturn(new ByteArrayInputStream(calendarEventWithMarker("managed", "TRUE").getBytes()));
+    when(sardine.get("https://example.com/calendars/user/birthday/unmanaged.ics"))
+        .thenReturn(new ByteArrayInputStream(calendarEventWithMarker("unmanaged", "FALSE").getBytes()));
+
+    Map<VEvent, URL> events = CalUtil.collectBirthdayEvents(sardine, calUrl, "BIRTHDAY");
+
+    assertEquals(1, events.size());
+    VEvent event = events.keySet().iterator().next();
+    assertEquals("managed", CalUtil.extractContactsUuidFromEvent(event));
+    assertTrue(CalUtil.hasManagedMarker(event));
+  }
+
+  @Test
+  void testHasManagedMarkerRequiresTrueValue() {
+    VEvent managedEvent = parseEvent(calendarEventWithMarker("managed", "TRUE"));
+    VEvent falseMarkerEvent = parseEvent(calendarEventWithMarker("unmanaged", "FALSE"));
+    VEvent unmarkedEvent = parseEvent(calendarEvent("unmarked", "BIRTHDAY"));
+
+    assertTrue(CalUtil.hasManagedMarker(managedEvent));
+    assertFalse(CalUtil.hasManagedMarker(falseMarkerEvent));
+    assertFalse(CalUtil.hasManagedMarker(unmarkedEvent));
   }
 
   @Test
@@ -159,9 +227,67 @@ class CalUtilTest {
 
     when(sardine.list(calUrl)).thenReturn(List.of(resource1));
 
-    Map<VEvent, URL> events = CalUtil.collectBirthdayEvents(sardine, calUrl);
+    Map<VEvent, URL> events = CalUtil.collectBirthdayEvents(sardine, calUrl, "BIRTHDAY");
 
     assertEquals(0, events.size());
+  }
+
+  @Test
+  void testCollectBirthdayEvents_NullContentTypeAndNullConvertedEvent() throws Exception {
+    Sardine sardine = mock(Sardine.class);
+    String calUrl = "https://example.com/calendars/user/birthday/";
+
+    DavResource resourceWithoutContentType = mock(DavResource.class);
+    when(resourceWithoutContentType.isDirectory()).thenReturn(false);
+    when(resourceWithoutContentType.getContentType()).thenReturn(null);
+
+    DavResource resourceWithoutEvent = mock(DavResource.class);
+    when(resourceWithoutEvent.isDirectory()).thenReturn(false);
+    when(resourceWithoutEvent.getContentType()).thenReturn("text/calendar");
+    when(resourceWithoutEvent.getHref()).thenReturn(new URL("https://example.com/calendars/user/birthday/empty.ics").toURI());
+
+    when(sardine.list(calUrl)).thenReturn(List.of(resourceWithoutContentType, resourceWithoutEvent));
+    when(sardine.get("https://example.com/calendars/user/birthday/empty.ics")).thenReturn(null);
+
+    Map<VEvent, URL> events = CalUtil.collectBirthdayEvents(sardine, calUrl, "BIRTHDAY");
+
+    assertTrue(events.isEmpty());
+  }
+
+  @Test
+  void testCollectBirthdayEvents_SkipsUnparseableResource() throws Exception {
+    Sardine sardine = mock(Sardine.class);
+    String calUrl = "https://example.com/calendars/user/birthday/";
+
+    DavResource validResource = mock(DavResource.class);
+    when(validResource.isDirectory()).thenReturn(false);
+    when(validResource.getContentType()).thenReturn("text/calendar");
+    when(validResource.getHref()).thenReturn(new URL(calUrl + "birthday.ics").toURI());
+
+    DavResource invalidResource = mock(DavResource.class);
+    when(invalidResource.isDirectory()).thenReturn(false);
+    when(invalidResource.getContentType()).thenReturn("text/calendar");
+    when(invalidResource.getHref()).thenReturn(new URL(calUrl + "invalid.ics").toURI());
+
+    when(sardine.list(calUrl)).thenReturn(List.of(validResource, invalidResource));
+    when(sardine.get("https://example.com/calendars/user/birthday/birthday.ics"))
+        .thenReturn(new ByteArrayInputStream(calendarEvent("birthday", "BIRTHDAY").getBytes()));
+    when(sardine.get("https://example.com/calendars/user/birthday/invalid.ics"))
+        .thenReturn(new ByteArrayInputStream("INVALID CONTENT".getBytes()));
+
+    Map<VEvent, URL> events = CalUtil.collectBirthdayEvents(sardine, calUrl, "BIRTHDAY");
+
+    assertEquals(1, events.size());
+    assertEquals("birthday", CalUtil.extractContactsUuidFromEvent(events.keySet().iterator().next()));
+  }
+
+  @Test
+  void testHasCategory_RequiresExactIndividualValue() {
+    VEvent multipleCategories = parseEvent(calendarEvent("multiple", "Work,Birthday"));
+    VEvent partialCategory = parseEvent(calendarEvent("partial", "Birthdays"));
+
+    assertTrue(CalUtil.hasCategory(multipleCategories, "birthday"));
+    assertFalse(CalUtil.hasCategory(partialCategory, "BIRTHDAY"));
   }
 
   @Test
@@ -186,6 +312,67 @@ class CalUtilTest {
 
     assertNotNull(event);
     assertEquals("test-uid", CalUtil.extractContactsUuidFromEvent(event));
+  }
+
+  @Test
+  void testConvert_IgnoresTimezoneComponent() throws Exception {
+    Sardine sardine = mock(Sardine.class);
+    URL eventUrl = new URL("https://example.com/event.ics");
+    String icsContent = """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//Test//Test//EN
+        BEGIN:VTIMEZONE
+        TZID:America/New_York
+        BEGIN:STANDARD
+        DTSTART:19701101T020000
+        TZOFFSETFROM:-0400
+        TZOFFSETTO:-0500
+        END:STANDARD
+        END:VTIMEZONE
+        BEGIN:VEVENT
+        UID:test-uid
+        DTSTART;TZID=America/New_York:20240415T090000
+        SUMMARY:Birthday
+        END:VEVENT
+        END:VCALENDAR
+        """;
+    when(sardine.get(eventUrl.toString())).thenReturn(new ByteArrayInputStream(icsContent.getBytes()));
+
+    VEvent event = CalUtil.convert(sardine, eventUrl);
+
+    assertNotNull(event);
+    assertEquals("test-uid", CalUtil.extractContactsUuidFromEvent(event));
+  }
+
+  @Test
+  void testConvert_ReturnsMasterEventWhenRecurrenceHasException() throws Exception {
+    Sardine sardine = mock(Sardine.class);
+    URL eventUrl = new URL("https://example.com/event.ics");
+    String icsContent = """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//Test//Test//EN
+        BEGIN:VEVENT
+        UID:series-uid
+        DTSTART:20240415T090000Z
+        RRULE:FREQ=WEEKLY
+        SUMMARY:Weekly meeting
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:series-uid
+        RECURRENCE-ID:20240422T090000Z
+        DTSTART:20240422T100000Z
+        SUMMARY:Rescheduled meeting
+        END:VEVENT
+        END:VCALENDAR
+        """;
+    when(sardine.get(eventUrl.toString())).thenReturn(new ByteArrayInputStream(icsContent.getBytes()));
+
+    VEvent event = CalUtil.convert(sardine, eventUrl);
+
+    assertNotNull(event);
+    assertEquals("Weekly meeting", event.getSummary().getValue());
   }
 
   @Test
@@ -258,5 +445,35 @@ class CalUtilTest {
     } catch (Exception e) {
       throw new RuntimeException(e);
     }
+  }
+
+  private String calendarEvent(String uid, String category) {
+    return """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//Test//Test//EN
+        BEGIN:VEVENT
+        UID:%s
+        DTSTART;VALUE=DATE:20240415
+        CATEGORIES:%s
+        SUMMARY:Event
+        END:VEVENT
+        END:VCALENDAR
+        """.formatted(uid, category);
+  }
+
+  private String calendarEventWithMarker(String uid, String markerValue) {
+    return """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//Test//Test//EN
+        BEGIN:VEVENT
+        UID:%s
+        DTSTART;VALUE=DATE:20240415
+        X-BCS-MANAGED:%s
+        SUMMARY:Event
+        END:VEVENT
+        END:VCALENDAR
+        """.formatted(uid, markerValue);
   }
 }

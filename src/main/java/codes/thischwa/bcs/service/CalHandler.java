@@ -5,17 +5,23 @@ import codes.thischwa.bcs.conf.BcsConf;
 import codes.thischwa.bcs.conf.DavConf;
 import codes.thischwa.bcs.conf.EventConf;
 import com.github.sardine.Sardine;
+import com.github.sardine.impl.SardineException;
+import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import net.fortuna.ical4j.model.Calendar;
+import net.fortuna.ical4j.model.Property;
 import net.fortuna.ical4j.model.Recur;
 import net.fortuna.ical4j.model.component.VAlarm;
 import net.fortuna.ical4j.model.component.VEvent;
@@ -30,6 +36,7 @@ import net.fortuna.ical4j.model.property.Summary;
 import net.fortuna.ical4j.model.property.Transp;
 import net.fortuna.ical4j.model.property.Uid;
 import net.fortuna.ical4j.model.property.Version;
+import net.fortuna.ical4j.model.property.XProperty;
 import net.fortuna.ical4j.transform.recurrence.Frequency;
 import org.springframework.stereotype.Service;
 
@@ -44,12 +51,15 @@ import org.springframework.stereotype.Service;
 public class CalHandler {
 
   public static final String CALENDAR_CONTENT_TYPE = "text/calendar";
+  private static final Pattern VALID_IDENTIFIER = Pattern.compile("[A-Za-z0-9._~@+=-]+");
   private final BcsConf conf;
   private final EventConf eventConf;
   private final DavConf davConf;
   private final SardineInitializer sardineInitializer;
 
-  private record ExistingEventData(Map<String, VEvent> existingEvents, Map<String, URL> existingEventUris) {}
+  private record ExistingEvent(VEvent event, URL uri) {}
+
+  private record ExistingEventData(Map<String, ExistingEvent> existingEvents) {}
 
   /**
    * Constructor for the CalHandler class.
@@ -69,14 +79,12 @@ public class CalHandler {
   }
 
   void syncEventsWithBirthdayChanges(List<Contact> contacts) throws IOException {
-    if (!sardineInitializer.canAccessBaseUrl()) {
-      log.error("Access to {} timed out after {} trails.", davConf.baseUrl(), davConf.maxRetries());
-      throw new IllegalArgumentException("Access to " + davConf.baseUrl() + " timed out.");
-    }
+    sardineInitializer.requireAccess();
     Sardine sardine = sardineInitializer.getSardine();
     log.info("Syncing birthday events of {} contacts.", contacts.size());
 
-    Map<VEvent, URL> allBirthdayEvents = CalUtil.collectBirthdayEvents(sardine, davConf.getCalDavUri().toString());
+    Map<VEvent, URL> allBirthdayEvents = CalUtil.collectBirthdayEvents(sardine,
+        davConf.getCalDavUri().toString(), conf.calendarCategory());
     ExistingEventData eventData = buildExistingEventData(allBirthdayEvents);
 
     deleteOutdatedEvents(sardine, contacts, eventData);
@@ -87,74 +95,91 @@ public class CalHandler {
       return;
     }
 
-    updateChangedEvents(sardine, changedPeople, eventData.existingEventUris());
+    updateChangedEvents(sardine, changedPeople, eventData.existingEvents());
   }
 
   private ExistingEventData buildExistingEventData(Map<VEvent, URL> allBirthdayEvents) {
-    Map<String, VEvent> existingEvents = new HashMap<>();
-    Map<String, URL> existingEventUris = new HashMap<>();
+    Map<String, ExistingEvent> existingEvents = new HashMap<>();
 
     for (Map.Entry<VEvent, URL> entry : allBirthdayEvents.entrySet()) {
       String uuid = CalUtil.extractContactsUuidFromEvent(entry.getKey());
-      existingEvents.put(uuid, entry.getKey());
-      String eventId = NetUtil.extractUuId(entry.getValue());
-      existingEventUris.put(eventId, allBirthdayEvents.get(entry.getKey()));
+      existingEvents.put(uuid, new ExistingEvent(entry.getKey(), entry.getValue()));
     }
 
-    return new ExistingEventData(existingEvents, existingEventUris);
+    return new ExistingEventData(existingEvents);
   }
 
   private void deleteOutdatedEvents(Sardine sardine, List<Contact> contacts, ExistingEventData eventData) {
     Map<String, Contact> existingContacts = new HashMap<>();
     contacts.forEach(contact -> existingContacts.put(contact.identifier(), contact));
 
-    eventData.existingEvents().keySet().forEach(eventUuid -> {
+    eventData.existingEvents().forEach((eventUuid, existingEvent) -> {
       if (!existingContacts.containsKey(eventUuid)) {
-        deleteEvent(sardine, eventData.existingEventUris().get(eventUuid));
+        deleteEvent(sardine, existingEvent.uri());
       }
     });
   }
 
   private void deleteEvent(Sardine sardine, URL eventUri) {
     try {
-      sardine.delete(davConf.baseUrl() + eventUri.getPath());
+      sardine.delete(eventUri.toString());
       log.debug("Deleted outdated event: {}", eventUri.getPath());
     } catch (IOException e) {
       log.error("Failed to delete outdated event: {}", eventUri.getPath(), e);
     }
   }
 
-  private List<Contact> findChangedContacts(List<Contact> contacts, Map<String, VEvent> existingEvents) {
+  private List<Contact> findChangedContacts(List<Contact> contacts, Map<String, ExistingEvent> existingEvents) {
     List<Contact> changedPeople = new ArrayList<>();
 
     for (Contact contact : contacts) {
-      VEvent existingEvent = existingEvents.get(contact.identifier());
-      if (existingEvent == null || !CalUtil.isBirthdayEquals(existingEvent, contact)) {
+      ExistingEvent existingEvent = existingEvents.get(contact.identifier());
+      if (existingEvent == null || !CalUtil.hasManagedMarker(existingEvent.event())
+          || !CalUtil.isBirthdayEquals(existingEvent.event(), contact)
+          || !isContentEquals(existingEvent.event(), contact)) {
         changedPeople.add(contact);
-        log.debug("Found new or updated event found for: {}", contact.getFullName());
+        log.debug("Found new or updated event for: {}", contact.getFullName());
       }
     }
 
     return changedPeople;
   }
 
-  private void updateChangedEvents(Sardine sardine, List<Contact> changedPeople, Map<String, URL> existingEventUris) throws IOException {
+  private boolean isContentEquals(VEvent event, Contact contact) {
+    String summary = event.getProperty(Property.SUMMARY).map(Property::getValue).orElse(null);
+    String description = event.getProperty(Property.DESCRIPTION).map(Property::getValue).orElse(null);
+    return Objects.equals(summary, eventConf.generateSummary(contact))
+        && Objects.equals(description, eventConf.generateDescription(contact));
+  }
+
+  private void updateChangedEvents(Sardine sardine, List<Contact> changedPeople,
+                                   Map<String, ExistingEvent> existingEvents) {
     for (Contact contact : changedPeople) {
-      Calendar personCal = buildBirthdayCalendar(contact);
       String uuid = contact.identifier();
-      if (uuid == null) {
-        throw new IllegalArgumentException("Contact identifier must not be null.");
+      if (!isValidIdentifier(uuid)) {
+        log.warn("Skipping contact with invalid identifier: {}", uuid);
+        continue;
       }
-
-      if (existingEventUris.containsKey(uuid)) {
-        URL eventUri = existingEventUris.get(uuid);
-        sardine.delete(davConf.baseUrl() + eventUri.getPath());
-        log.debug("Deleted outdated event before add: {}", eventUri.getPath());
+      Calendar personCal = buildBirthdayCalendar(contact);
+      ExistingEvent existingEvent = existingEvents.get(uuid);
+      String eventUrl = existingEvent == null
+          ? davConf.getCalDavUri().resolve(uuid + ".ics").toString() : existingEvent.uri().toString();
+      try {
+        uploadSingleEvent(sardine, personCal, eventUrl, existingEvent == null);
+        log.info("Added or updated event for: {}", contact.getFullName());
+      } catch (IOException e) {
+        if (e instanceof SardineException sardineException && sardineException.getStatusCode() == 412) {
+          log.warn("Birthday event already exists at {}; it was not overwritten.", eventUrl);
+        } else {
+          log.warn("Failed to upload birthday event to {}: {}", eventUrl, e.getMessage());
+        }
       }
-
-      uploadSingleEvent(sardine, personCal, contact);
-      log.info("Added or updated event for: {}", contact.getFullName());
     }
+  }
+
+  private boolean isValidIdentifier(String identifier) {
+    return identifier != null && !identifier.equals(".") && !identifier.equals("..")
+        && VALID_IDENTIFIER.matcher(identifier).matches();
   }
 
   private Calendar buildBirthdayCalendar(Contact contact) {
@@ -182,9 +207,9 @@ public class CalHandler {
    * @return the constructed VEvent representing the person's birthday
    */
   private VEvent buildBirthdayEvent(Contact contact) {
-    assert contact.birthday() != null;
+    Objects.requireNonNull(contact.birthday(), "Contact birthday must not be null.");
     Summary summary = buildSummary(contact);
-    String description = eventConf.generateDescription(contact);
+    final String description = eventConf.generateDescription(contact);
 
     // Create the birthday event as an all-day event
     LocalDate birthday = TemporalUtil.toEventDate(contact.birthday());
@@ -195,7 +220,11 @@ public class CalHandler {
     birthdayEvent.add(new Uid(contact.identifier()));
 
     // add the repetition rule
-    birthdayEvent.add(new RRule<>(new Recur.Builder<LocalDate>().frequency(Frequency.YEARLY).build()));
+    Recur.Builder<LocalDate> recurrence = new Recur.Builder<LocalDate>().frequency(Frequency.YEARLY);
+    if (birthday.getMonthValue() == 2 && birthday.getDayOfMonth() == 29) {
+      recurrence.monthList(net.fortuna.ical4j.model.Month.from(Month.FEBRUARY)).monthDayList(-1);
+    }
+    birthdayEvent.add(new RRule<>(recurrence.build()));
 
     if (eventConf.getAlarmDuration() != null) {
       // build and add an alarm with negative duration (trigger before event)
@@ -208,23 +237,28 @@ public class CalHandler {
 
     // add other properties
     birthdayEvent.add(new Categories(conf.calendarCategory()));
+    birthdayEvent.add(new XProperty(CalUtil.MANAGED_PROPERTY, CalUtil.MANAGED_VALUE));
     birthdayEvent.add(new Transp(Transp.VALUE_TRANSPARENT));
     birthdayEvent.add(new Description(description));
     birthdayEvent.add(new Status(Status.VALUE_CONFIRMED));
     return birthdayEvent;
   }
 
-  private void uploadSingleEvent(Sardine sardine, Calendar calendar, Contact contact) throws IOException {
+  private void uploadSingleEvent(Sardine sardine, Calendar calendar, String eventUrl, boolean createOnly)
+      throws IOException {
     String eventContent = calendar.toString();
-    String eventUrl = davConf.getCalDavUri() + contact.identifier() + ".ics";
     // Use byte[] upload to ensure Content-Length is set (some servers reject chunked) and send a minimal Content-Type
     byte[] bytes = eventContent.getBytes(StandardCharsets.UTF_8);
-    try {
+    if (createOnly) {
+      sardineInitializer.createIfAbsent(eventUrl, bytes, CALENDAR_CONTENT_TYPE);
+    } else {
       sardine.put(eventUrl, bytes, CALENDAR_CONTENT_TYPE);
-      log.debug("Uploaded birthday event for '{}': {}\n{}", contact.getFullName(), eventUrl, eventContent);
-    } catch (IOException e) {
-      log.error("Failed to upload birthday event for '{}': {}\n{}", contact.getFullName(), eventUrl, eventContent, e);
-      throw e;
     }
+    log.debug("Uploaded birthday event to {}", eventUrl);
+  }
+
+  @PreDestroy
+  void closeSardineClient() {
+    sardineInitializer.close();
   }
 }

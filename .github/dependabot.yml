@@ -1,0 +1,17 @@
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+    target-branch: develop
+
+  - package-ecosystem: maven
+    directory: "/"
+    schedule:
+      interval: weekly
+    target-branch: develop
+    ignore:
+      # Checkstyle 13+ requires Java 21, the build still runs on Java 17
+      - dependency-name: "com.puppycrawl.tools:checkstyle"
+        versions: [">= 13"]

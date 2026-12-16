@@ -4,6 +4,7 @@ import codes.thischwa.bcs.Contact;
 import java.time.Duration;
 import java.time.MonthDay;
 import java.time.format.DateTimeFormatter;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.Getter;
@@ -18,6 +19,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @Slf4j
 @ConfigurationProperties(prefix = "event")
 public class EventConf {
+
+  private static final Pattern ALARM_PATTERN = Pattern.compile("(\\d+)([dh])");
 
   private final String summary;
   private final String description;
@@ -35,18 +38,17 @@ public class EventConf {
    * @param summary         A summary template containing placeholders for event information.
    * @param description     A description template containing placeholders for event details.
    * @param dateFormat      The date format used for generating the description of the birthday event.
-   * @param dataFormatShort The date format used for generating the description of the birthday event without year.
+   * @param dateFormatShort The date format used for generating the description of the birthday event without year.
    * @param alarm           The alarm configuration in the format `<number>[dh]` where `d` stands for days
-   *                        and `h` stands for hours. If the format is invalid or blank, no alarm duration
-   *                        will be set.
+   *                        and `h` stands for hours. If blank or null, no alarm duration is set. Invalid values
+   *                        cause an {@link IllegalArgumentException}.
    */
-  public EventConf(String summary, String description, String dateFormat, String dataFormatShort, String alarm) {
+  public EventConf(String summary, String description, String dateFormat, String dateFormatShort, String alarm) {
     this.summary = summary;
     this.description = description;
 
-    if (!alarm.isBlank()) {
-      Pattern pattern = Pattern.compile("(\\d+)([dh])");
-      Matcher matcher = pattern.matcher(alarm);
+    if (alarm != null && !alarm.isBlank()) {
+      Matcher matcher = ALARM_PATTERN.matcher(alarm);
       if (matcher.matches()) {
         int number = Integer.parseInt(matcher.group(1));
         String unit = matcher.group(2);
@@ -62,11 +64,10 @@ public class EventConf {
 
     } else {
       log.debug("No alarm configuration found.");
-      throw new IllegalArgumentException("No alarm configuration found.");
     }
 
     formatter = DateTimeFormatter.ofPattern(dateFormat);
-    formatterShort = DateTimeFormatter.ofPattern(dataFormatShort);
+    formatterShort = DateTimeFormatter.ofPattern(dateFormatShort);
   }
 
   /**
@@ -94,7 +95,7 @@ public class EventConf {
   }
 
   private String replace(String template, Contact contact) {
-    assert contact.birthday() != null;
+    Objects.requireNonNull(contact.birthday(), "Contact birthday must not be null.");
     String birthdayStr = (contact.birthday() instanceof MonthDay) ? formatterShort.format(contact.birthday()) :
         formatter.format(contact.birthday());
     return template.replace("~first-name~", contact.firstName())

@@ -59,5 +59,6 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
+          pull: true
           push: true
           tags: ${{ env.IMAGE }}:${{ env.TAG }}

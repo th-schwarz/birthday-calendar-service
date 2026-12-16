@@ -3,6 +3,7 @@ package codes.thischwa.bcs.service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.MonthDay;
+import java.time.Year;
 import java.time.temporal.Temporal;
 import java.time.temporal.TemporalAccessor;
 import java.util.regex.Matcher;
@@ -78,7 +79,11 @@ public final class TemporalUtil {
       return localDate;
     }
     if (temporal instanceof MonthDay monthDay) {
-      return monthDay.atYear(LocalDate.now().getYear());
+      int year = LocalDate.now().getYear();
+      while (MonthDay.of(2, 29).equals(monthDay) && !Year.isLeap(year)) {
+        year--;
+      }
+      return monthDay.atYear(year);
     }
     throw new IllegalArgumentException("Unsupported temporal type: " + temporal.getClass().getSimpleName());
   }
