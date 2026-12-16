@@ -14,7 +14,7 @@ COPY src ./src
 RUN mvn -B clean package -DskipTests
 
 # Stage 2: Minimal runtime image
-FROM eclipse-temurin:17-jre-jammy
+FROM eclipse-temurin:22-jre-jammy
 
 WORKDIR /app
 
