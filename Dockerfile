@@ -1,5 +1,5 @@
 # Stage 1: Build the JAR using Maven
-FROM maven:3.10.0-eclipse-temurin-27 AS builder
+FROM maven:3.10.0-eclipse-temurin-17 AS builder
 
 LABEL org.opencontainers.image.description="Birthday Calendar Service creates and synchronizes a birthday calendar from CardDAV address book data."
 
