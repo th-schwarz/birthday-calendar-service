@@ -2,6 +2,7 @@ package codes.thischwa.bcs.service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Month;
 import java.time.MonthDay;
 import java.time.Year;
 import java.time.temporal.Temporal;
@@ -80,7 +81,7 @@ public final class TemporalUtil {
     }
     if (temporal instanceof MonthDay monthDay) {
       int year = LocalDate.now().getYear();
-      while (MonthDay.of(2, 29).equals(monthDay) && !Year.isLeap(year)) {
+      while (MonthDay.of(Month.FEBRUARY, 29).equals(monthDay) && !Year.isLeap(year)) {
         year--;
       }
       return monthDay.atYear(year);
