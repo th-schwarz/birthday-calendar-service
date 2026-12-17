@@ -22,7 +22,6 @@ import net.fortuna.ical4j.model.Property;
 import net.fortuna.ical4j.model.component.VEvent;
 import net.fortuna.ical4j.model.property.Categories;
 import net.fortuna.ical4j.model.property.DtStart;
-import net.fortuna.ical4j.model.property.Uid;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -48,7 +47,7 @@ public class CalUtil {
    */
   public static String extractContactsUuidFromEvent(VEvent event) {
     try {
-      Property p = event.getProperty(Uid.UID).orElseThrow();
+      Property p = event.getProperty(Property.UID).orElseThrow();
       return p.getValue();
     } catch (NoSuchElementException e) {
       throw new IllegalArgumentException(e);
@@ -110,7 +109,7 @@ public class CalUtil {
    * @return true if the event has the category, false otherwise
    */
   public static boolean hasCategory(VEvent event, String category) {
-    if (category == null || category.isBlank()) {
+    if (category.isBlank()) {
       return false;
     }
     String expectedCategory = category.trim();
@@ -130,8 +129,7 @@ public class CalUtil {
   public static boolean hasManagedMarker(VEvent event) {
     return event.getProperties().stream()
         .filter(property -> MANAGED_PROPERTY.equalsIgnoreCase(property.getName()))
-        .anyMatch(property -> property.getValue() != null
-            && MANAGED_VALUE.equalsIgnoreCase(property.getValue().trim()));
+        .anyMatch(property -> MANAGED_VALUE.equalsIgnoreCase(property.getValue().trim()));
   }
 
   /**

@@ -28,13 +28,21 @@ class SameOriginRedirectStrategy extends SardineRedirectStrategy {
     } catch (IllegalArgumentException e) {
       throw new ProtocolException("Invalid source URI for redirect", e);
     }
-    HttpHost target = HttpClientContext.adapt(context).getTargetHost();
-    String sourceScheme = source.isAbsolute() ? source.getScheme()
-        : target == null ? null : target.getSchemeName();
-    String sourceHost = source.isAbsolute() ? source.getHost()
-        : target == null ? null : target.getHostName();
-    int sourcePort = source.isAbsolute() ? source.getPort()
-        : target == null ? -1 : target.getPort();
+    String sourceScheme = null;
+    String sourceHost = null;
+    int sourcePort = -1;
+    if (source.isAbsolute()) {
+      sourceScheme = source.getScheme();
+      sourceHost = source.getHost();
+      sourcePort = source.getPort();
+    } else {
+      HttpHost target = HttpClientContext.adapt(context).getTargetHost();
+      if (target != null) {
+        sourceScheme = target.getSchemeName();
+        sourceHost = target.getHostName();
+        sourcePort = target.getPort();
+      }
+    }
     if (sourceScheme == null || sourceHost == null) {
       throw new ProtocolException("Cannot determine redirect source origin");
     }
@@ -46,11 +54,11 @@ class SameOriginRedirectStrategy extends SardineRedirectStrategy {
       throws ProtocolException {
     String targetScheme = location.getScheme() == null ? "" : location.getScheme().toLowerCase(Locale.ROOT);
     String scheme = sourceScheme.toLowerCase(Locale.ROOT);
-    if (!("http".equals(scheme) || "https".equals(scheme))
-        || !("http".equals(targetScheme) || "https".equals(targetScheme))) {
+    if (!(isHttp(scheme) || isHttps(scheme))
+        || !(isHttp(targetScheme) || isHttps(targetScheme))) {
       throw new ProtocolException("Redirect to an unsupported scheme rejected: " + location);
     }
-    if ("https".equals(scheme) && !"https".equals(targetScheme)) {
+    if (isHttps(scheme) && !isHttps(targetScheme)) {
       throw new ProtocolException("Redirect from https to " + targetScheme + " rejected: " + location);
     }
     if (location.getUserInfo() != null || location.getHost() == null
@@ -62,7 +70,7 @@ class SameOriginRedirectStrategy extends SardineRedirectStrategy {
     if (targetScheme.equals(scheme) && targetPort != sourcePortEffective) {
       throw new ProtocolException("Redirect to a foreign port rejected: " + location);
     }
-    if ("http".equals(scheme) && "https".equals(targetScheme)
+    if (isHttp(scheme) && isHttps(targetScheme)
         && targetPort != 443 && targetPort != sourcePortEffective) {
       throw new ProtocolException("Redirect to a foreign port rejected: " + location);
     }
@@ -72,6 +80,14 @@ class SameOriginRedirectStrategy extends SardineRedirectStrategy {
     if (port != -1) {
       return port;
     }
-    return "https".equals(scheme) ? 443 : 80;
+    return isHttps(scheme) ? 443 : 80;
+  }
+
+  private static boolean isHttp(String scheme) {
+    return "http".equals(scheme);
+  }
+
+  private static boolean isHttps(String scheme) {
+    return "https".equals(scheme);
   }
 }

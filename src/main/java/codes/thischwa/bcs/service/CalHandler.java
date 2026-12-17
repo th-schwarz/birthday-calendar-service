@@ -38,6 +38,7 @@ import net.fortuna.ical4j.model.property.Uid;
 import net.fortuna.ical4j.model.property.Version;
 import net.fortuna.ical4j.model.property.XProperty;
 import net.fortuna.ical4j.transform.recurrence.Frequency;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
@@ -177,7 +178,7 @@ public class CalHandler {
     }
   }
 
-  private boolean isValidIdentifier(String identifier) {
+  private boolean isValidIdentifier(@Nullable String identifier) {
     return identifier != null && !identifier.equals(".") && !identifier.equals("..")
         && VALID_IDENTIFIER.matcher(identifier).matches();
   }
@@ -217,11 +218,12 @@ public class CalHandler {
         new VEvent(birthday, Duration.ofDays(1), summary.getValue());
 
     // add the UID
+    assert contact.identifier() != null;
     birthdayEvent.add(new Uid(contact.identifier()));
 
     // add the repetition rule
     Recur.Builder<LocalDate> recurrence = new Recur.Builder<LocalDate>().frequency(Frequency.YEARLY);
-    if (birthday.getMonthValue() == 2 && birthday.getDayOfMonth() == 29) {
+    if (birthday.getMonthValue() == Month.FEBRUARY.getValue() && birthday.getDayOfMonth() == 29) {
       recurrence.monthList(net.fortuna.ical4j.model.Month.from(Month.FEBRUARY)).monthDayList(-1);
     }
     birthdayEvent.add(new RRule<>(recurrence.build()));
