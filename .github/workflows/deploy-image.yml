@@ -49,9 +49,18 @@ jobs:
             *) echo "Unsupported image ref: $IMAGE_REF" >&2; exit 1 ;;
           esac
 
+          tags="$image:$tag"
+          case "$IMAGE_REF" in
+            refs/tags/v[0-9]*) tags+=$'\n'"$image:latest" ;;
+          esac
+
           echo "IMAGE=$image" >> "$GITHUB_ENV"
-          echo "TAG=$tag" >> "$GITHUB_ENV"
-          echo "Will push $image:$tag"
+          {
+            echo "TAGS<<EOF"
+            printf '%s\n' "$tags"
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+          printf 'Will push %s\n' "$tags"
 
       - name: Build and Push
         uses: docker/build-push-action@v5
@@ -59,4 +68,4 @@ jobs:
           context: .
           pull: true
           push: true
-          tags: ${{ env.IMAGE }}:${{ env.TAG }}
+          tags: ${{ env.TAGS }}
