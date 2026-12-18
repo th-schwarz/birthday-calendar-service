@@ -40,13 +40,11 @@ jobs:
           case "$IMAGE_REF" in
             refs/heads/main) tag="latest" ;;
             refs/heads/*|refs/tags/*)
-              kind="${IMAGE_REF#refs/}"
-              kind="${kind%%/*}"
-              name="${IMAGE_REF#refs/*/}"
-              name="${name,,}"
-              name="$(printf '%s' "$name" | sed -E 's/[^a-z0-9._-]/-/g')"
-              digest="$(printf '%s' "$IMAGE_REF" | sha256sum | cut -c1-16)"
-              tag="${kind}-${name:0:104}-${digest}"
+              # branch or tag name is used as is, chars not allowed in docker tags (e.g. '/') become '-'
+              name="${IMAGE_REF#refs/heads/}"
+              name="${name#refs/tags/}"
+              name="$(printf '%s' "$name" | sed -E 's/[^A-Za-z0-9._-]/-/g')"
+              tag="${name:0:128}"
               ;;
             *) echo "Unsupported image ref: $IMAGE_REF" >&2; exit 1 ;;
           esac
