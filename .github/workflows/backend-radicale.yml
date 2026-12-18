@@ -12,10 +12,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Java and Maven
         uses: ./.github/actions/setup-java-maven
 
       - name: Run Radicale Docker Tests
-        run: mvn clean test -B -Dtest=RadicaleComposeTest
+        run: mvn clean verify -B -Dit.test=RadicaleTest

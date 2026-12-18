@@ -10,7 +10,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.http.HttpStatus;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.ComposeContainer;
@@ -19,74 +18,61 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Testcontainers
+@DisplayName("RADICALE end-to-end test (docker-compose)")
 @Slf4j
-public class SogoComposeTest extends AbstractBackendTest {
+public class RadicaleTest extends AbstractBackendTest {
 
   private static String BASE_URL;
-  private static final int SERVICE_PORT = 80;
-  private static final String SERVICE_NAME = "nginx";
+  private static final int SERVICE_PORT = 5232;
+  private static final String SERVICE_NAME = "radicale-it";
 
   private static final DockerComposeConfig dockerConfig;
 
   static {
     try {
-      dockerConfig = prepareDockerCompose("sogo", "sogo");
+      dockerConfig = prepareDockerCompose("radicale", "radicale");
     } catch (IOException e) {
-      throw new RuntimeException("Failed to prepare docker-compose for SOGO test", e);
+      throw new RuntimeException("Failed to prepare docker-compose for Radicale test", e);
     }
   }
 
   @Container
-  static ComposeContainer sogo = new ComposeContainer(dockerConfig.composeFile().toFile())
-      .withLocalCompose(true)
+  private static ComposeContainer radicale = new ComposeContainer(dockerConfig.composeFile().toFile())
       .withPull(true)
       .withEnv("COMPOSE_PROJECT_DIRECTORY", dockerConfig.workingDir().toString())
+      //.withLogConsumer(SERVICE_NAME, new Slf4jLogConsumer(log).withPrefix(SERVICE_NAME))
       .withExposedService(
           SERVICE_NAME,
           SERVICE_PORT,
-          Wait.forHttp("/SOGo/")
-              .forPort(SERVICE_PORT)
+          Wait.forHttp("/")
               .forStatusCodeMatching(status -> status >= HttpStatus.SC_OK && status < 500)
               .withStartupTimeout(Duration.ofSeconds(STARTUP_TIMEOUT_SEC))
       );
 
   @BeforeAll
-  static void testIsRunning() throws IOException, InterruptedException {
-    String host = sogo.getServiceHost(SERVICE_NAME, SERVICE_PORT);
-    Integer port = sogo.getServicePort(SERVICE_NAME, SERVICE_PORT);
+  static void testIsRunning() throws IOException {
+    String host = radicale.getServiceHost(SERVICE_NAME, SERVICE_PORT);
+    Integer port = radicale.getServicePort(SERVICE_NAME, SERVICE_PORT);
     BASE_URL = "http://" + host + ":" + port + "/";
     log.info("Base URL: {}", BASE_URL);
 
-    // Give SOGo additional time to fully initialize
-    log.info("Waiting additional 10 seconds for SOGo to fully initialize...");
-    Thread.sleep(10000);
-
     // simple HTTP-Check
-    HttpURLConnection connection = (HttpURLConnection) new URL(BASE_URL + "SOGo/").openConnection();
+    HttpURLConnection connection = (HttpURLConnection) new URL(BASE_URL).openConnection();
     connection.setRequestMethod("GET");
-    connection.setInstanceFollowRedirects(false);
     int responseCode = connection.getResponseCode();
 
     assertTrue(responseCode >= 200 && responseCode < 500,
-        "SOGo should be reachable over HTTP (2xx/3xx/4xx). Actual: " + responseCode);
+        "Radicale should be reachable over HTTP (2xx/3xx/4xx). Actual: " + responseCode);
   }
 
   @DynamicPropertySource
   static void registerProperties(DynamicPropertyRegistry registry) {
-    // These credentials are aligned with src/docker/sogo/config/init-users.sql
+    // These credentials and collection IDs are aligned with src/docker/radicale/config and data
     registry.add("dav.user", () -> "dev-user");
     registry.add("dav.password", () -> "test123");
+    // CardDAV (address book) and CalDAV (calendar) collections are pre-seeded in test data
     registry.add("dav.base-url", () -> BASE_URL.replaceAll("/$", ""));
-    registry.add("dav.card-paths[0]", () -> "/SOGo/dav/dev-user/Contacts/personal/");
-    registry.add("dav.cal-path", () -> "/SOGo/dav/dev-user/Calendar/personal/");
-  }
-
-  @Test
-  @DisplayName("SOGO end-to-end test (docker-compose)")
-  void completeProcess() throws Exception {
-    log.info("Starting SOGO end-to-end test using docker-compose CardDAV/CalDAV endpoints ...");
-    prepareRemote();
-
-    syncAndVerify();
+    registry.add("dav.card-paths[0]", () -> "/dev-user/d8d512ec-7535-840c-7141-00bc758d6296/");
+    registry.add("dav.cal-path", () -> "/dev-user/c028244a-3c9c-d304-5e1e-2f80761d4e66/");
   }
 }

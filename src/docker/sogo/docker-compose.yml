@@ -5,8 +5,6 @@ services:
     image: nginx:alpine
     # For local testing, uncomment the 'ports' line below.
     # For Testcontainers, keep it commented (Testcontainers maps ports dynamically).
-    ports:
-      - "80:80"
     expose:
       - "80"
     volumes:
@@ -15,7 +13,6 @@ services:
     depends_on:
       sogo:
         condition: service_started
-    restart: unless-stopped
 
   sogo:
     image: sonroyaalmerol/docker-sogo:latest
@@ -40,10 +37,13 @@ services:
     volumes:
       - ./config/init-users.sql:/docker-entrypoint-initdb.d/init-users.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "sogo", "-psogo"]
+      # Connect via TCP and query the user table: the temporary init server of the MySQL image
+      # only listens on the socket, so the check succeeds only after init-users.sql has run.
+      test: ["CMD", "mysql", "-h", "127.0.0.1", "-usogo", "-psogo", "-e", "SELECT 1 FROM sogo.sogo_users LIMIT 1"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+      start_period: 10s
     restart: unless-stopped
 
 volumes:

@@ -4,6 +4,7 @@ import codes.thischwa.bcs.Contact;
 import codes.thischwa.bcs.conf.DavConf;
 import com.github.sardine.DavResource;
 import com.github.sardine.Sardine;
+import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -38,12 +39,8 @@ public class CardHandler {
     this.davConf = davConf;
   }
 
-  List<Contact> readContactsWithBirthday() throws IllegalArgumentException {
-    if (!sardineInitializer.canAccessBaseUrl()) {
-      log.error("Access to {} timed out after {} trails.", davConf.baseUrl(),
-          davConf.maxRetries());
-      throw new IllegalArgumentException("Access to " + davConf.baseUrl() + " timed out.");
-    }
+  List<Contact> readContactsWithBirthday() throws IllegalStateException {
+    sardineInitializer.requireAccess();
     Sardine sardine = sardineInitializer.getSardine();
     List<Contact> contacts = new ArrayList<>();
     try {
@@ -59,14 +56,14 @@ public class CardHandler {
           String resourceName = (davResource.getDisplayName() == null || davResource.getDisplayName().isEmpty())
               ? davResource.toString() : davResource.getDisplayName();
           log.info("Processing contact: {}", resourceName);
-          URI href = new URI(davConf.baseUrl() + davResource.getHref().toString());
+          URI href = URI.create(davConf.baseUrl()).resolve(davResource.getHref());
           readContactFromDav(sardine, href, contacts, resourceName);
         }
       }
       log.info("Contacts with birthday found: {}", contacts.size());
       return contacts;
-    } catch (Exception e) {
-      throw new IllegalArgumentException(e);
+    } catch (IOException | ParserException e) {
+      throw new IllegalStateException("Failed to read contacts from the DAV server.", e);
     }
   }
 
@@ -80,5 +77,10 @@ public class CardHandler {
     } catch (IllegalArgumentException e) {
       log.warn("Error while processing contact {}: {}", resourceName, e.getMessage());
     }
+  }
+
+  @PreDestroy
+  void closeSardineClient() {
+    sardineInitializer.close();
   }
 }

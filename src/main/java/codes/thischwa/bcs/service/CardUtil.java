@@ -20,7 +20,7 @@ import org.apache.commons.io.IOUtils;
 /**
  * Utility class for converting VCard objects into Contact objects.
  *
- * <p>>This class provides a method to transform the properties of a VCard
+ * <p>This class provides a method to transform the properties of a VCard
  * into a structured Contact entity with attributes such as name, birthday,
  * and a unique identifier.
  */

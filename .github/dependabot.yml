@@ -1,0 +1,24 @@
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+    target-branch: develop
+    ignore:
+      # Keep the JRE on Java 17; higher major tags are incompatible with this project's runtime target.
+      - dependency-name: "eclipse-temurin"
+        versions: [">= 18"]
+      # Maven tags combine the Maven and JDK versions; Dependabot cannot filter only the JDK suffix.
+      # Update this builder image manually so Dependabot cannot silently switch its Java major version.
+      - dependency-name: "maven"
+
+  - package-ecosystem: maven
+    directory: "/"
+    schedule:
+      interval: weekly
+    target-branch: develop
+    ignore:
+      # Checkstyle 13+ requires Java 21, the build still runs on Java 17
+      - dependency-name: "com.puppycrawl.tools:checkstyle"
+        versions: [">= 13"]

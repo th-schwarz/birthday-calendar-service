@@ -2,7 +2,9 @@ package codes.thischwa.bcs.service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Month;
 import java.time.MonthDay;
+import java.time.Year;
 import java.time.temporal.Temporal;
 import java.time.temporal.TemporalAccessor;
 import java.util.regex.Matcher;
@@ -78,7 +80,11 @@ public final class TemporalUtil {
       return localDate;
     }
     if (temporal instanceof MonthDay monthDay) {
-      return monthDay.atYear(LocalDate.now().getYear());
+      int year = LocalDate.now().getYear();
+      while (MonthDay.of(Month.FEBRUARY, 29).equals(monthDay) && !Year.isLeap(year)) {
+        year--;
+      }
+      return monthDay.atYear(year);
     }
     throw new IllegalArgumentException("Unsupported temporal type: " + temporal.getClass().getSimpleName());
   }
@@ -91,7 +97,7 @@ public final class TemporalUtil {
    * @param monthDay the {@code MonthDay} instance to be converted.
    * @return a {@code BDay} object representing the corresponding birthday.
    */
-  public static BDay<?> toBday(MonthDay monthDay) {
+  public static BDay<Temporal> toBday(MonthDay monthDay) {
     String monthDayStr = String.format("--%02d%02d", monthDay.getMonthValue(), monthDay.getDayOfMonth());
     return new BDay<>(monthDayStr);
   }
@@ -108,7 +114,7 @@ public final class TemporalUtil {
    *     the input represents a month-day pattern, or the date associated with the
    *     {@code BDay} object.
    */
-  public static TemporalAccessor toTemporal(BDay<?> birthDay) {
+  public static <T extends Temporal> TemporalAccessor toTemporal(BDay<T> birthDay) {
     if (isMonthDay(birthDay)) {
       return toMonthDay(birthDay);
     }

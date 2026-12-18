@@ -1,5 +1,6 @@
 package codes.thischwa.bcs.service;
 
+import java.net.URI;
 import java.net.URL;
 
 /**
@@ -21,18 +22,27 @@ public class NetUtil {
    */
   public static String getBaseUrl(String url) {
     try {
-      URL parsedUrl = new URL(url);
-      String protocol = parsedUrl.getProtocol();
+      URI parsedUrl = URI.create(url);
+      String protocol = parsedUrl.getScheme();
       String host = parsedUrl.getHost();
       int port = parsedUrl.getPort();
+      if (protocol == null || host == null) {
+        throw new IllegalArgumentException("URL must include a scheme and host");
+      }
+      protocol = protocol.toLowerCase(java.util.Locale.ROOT);
 
       // Only include port if it's explicitly specified and not the default for the protocol
-      if (port != -1 && port != parsedUrl.getDefaultPort()) {
+      int defaultPort = switch (protocol) {
+        case "http" -> 80;
+        case "https" -> 443;
+        default -> -1;
+      };
+      if (port != -1 && port != defaultPort) {
         return protocol + "://" + host + ":" + port;
       } else {
         return protocol + "://" + host;
       }
-    } catch (Exception e) {
+    } catch (IllegalArgumentException e) {
       throw new IllegalArgumentException("Invalid URL: " + url, e);
     }
   }
