@@ -38,7 +38,6 @@ jobs:
           image="$REGISTRY/$owner/birthday-calendar-service"
 
           case "$IMAGE_REF" in
-            refs/heads/main) tag="latest" ;;
             refs/heads/*|refs/tags/*)
               # branch or tag name is used as is, chars not allowed in docker tags (e.g. '/') become '-'
               name="${IMAGE_REF#refs/heads/}"
@@ -51,7 +50,18 @@ jobs:
 
           tags="$image:$tag"
           case "$IMAGE_REF" in
-            refs/tags/v[0-9]*) tags+=$'\n'"$image:latest" ;;
+            refs/tags/v[0-9]*)
+              # only the highest release tag (by version order) gets 'latest'
+              newest="$(git ls-remote --tags --refs origin \
+                | awk '{print $2}' \
+                | grep -E '^refs/tags/v[0-9]' \
+                | sort -V | tail -n1)"
+              if [[ "$IMAGE_REF" == "$newest" ]]; then
+                tags+=$'\n'"$image:latest"
+              else
+                echo "Not tagging latest: $IMAGE_REF is not the highest release tag ($newest)"
+              fi
+              ;;
           esac
 
           echo "IMAGE=$image" >> "$GITHUB_ENV"

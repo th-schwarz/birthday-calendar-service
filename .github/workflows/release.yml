@@ -64,14 +64,6 @@ jobs:
             -Darguments="-DskipTests -Dcheckstyle.skip -Dmaven.deploy.skip=true" \
             -B
 
-      - name: Merge release tag into main
-        env:
-          RELEASE_VERSION: ${{ inputs.release_version }}
-        run: |
-          git checkout main
-          git merge --no-ff "v$RELEASE_VERSION"
-          git push origin main
-
   publish-image:
     needs: release
     permissions:
@@ -79,5 +71,5 @@ jobs:
       packages: write
     uses: ./.github/workflows/deploy-image.yml
     with:
-      ref: refs/heads/main
+      ref: refs/tags/v${{ inputs.release_version }}
 

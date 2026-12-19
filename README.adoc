@@ -148,7 +148,7 @@ The `-v /path/to/logback.xml` volume mount and the `LOGGING_CONFIG` variable are
 
 Allowed values for `tagged-version`:
 
-- `latest` is built from the `main` branch.
+- `latest` is the most recent release tag.
 - `develop` is built from the `develop` branch.
 - a release tag, e.g. `v0.2.0`, is built from the git tag of the same name.
 - `feature-xyz` is built from the `feature/xyz` branch (`/` is replaced by `-`).
