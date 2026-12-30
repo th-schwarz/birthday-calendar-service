@@ -36,7 +36,7 @@
         <project.build.sourceEncoding>${file.encoding}</project.build.sourceEncoding>
         <project.reporting.outputEncoding>${file.encoding}</project.reporting.outputEncoding>
 
-        <ical4j.version>4.5.0</ical4j.version>
+        <ical4j.version>4.5.2</ical4j.version>
         <ical4j-vcard.version>2.1.0</ical4j-vcard.version>
         <sardine.version>5.13</sardine.version>
         <testcontainers.version>2.0.5</testcontainers.version>
